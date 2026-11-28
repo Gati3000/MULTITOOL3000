@@ -19,7 +19,7 @@ grep -qi microsoft /proc/version 2>/dev/null || Die "This is not WSL."
 command -v sudo >/dev/null 2>&1 || Die "Missing tool: sudo"
 
 printf '  Installing git and Python\n'
-sudo apt-get update -qq && sudo apt-get install -y -qq git python3 python3-yaml python3-venv curl ca-certificates || Die "Package install failed."
+sudo apt-get update -qq && sudo apt-get install -y -qq $Gere_Lab_Wsl_Packages || Die "Package install failed."
 
 if [[ -d $Home_Dir/.git ]]; then
     printf '  Updating Gere-Lab\n'
@@ -31,5 +31,8 @@ fi
 
 python3 "$Home_Dir/App/Launcher/Launcher.py" || Die "Launcher did not finish. Run: python3 $Home_Dir/App/Launcher/Launcher.py"
 "$Home_Dir/App/Maintenance/Lab" start || Die "Lab start failed. Run: $Home_Dir/App/Maintenance/Lab start"
+
+sleep 3
+"$Home_Dir/App/Maintenance/Lab" verify || printf '  Verify reported problems, see above.\n' >&2
 
 printf '  Gere Lab: http://localhost:%s\n' "$Gere_Lab_Port"
