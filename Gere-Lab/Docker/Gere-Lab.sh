@@ -53,6 +53,6 @@ docker run -d --name "$Name" --restart unless-stopped "${Net[@]}" \
 
 printf '  Gere Lab: http://localhost:%s\n' "$Gere_Lab_Port"
 if [[ $Bridge -eq 1 ]]; then
-    printf '  WhatsApp normal: http://localhost:%s/dashboard\n' "$Waha_Port"
+    printf '  WhatsApp normal: Ajustes > Bridge > Mostrar codigo QR. Panel WAHA: http://localhost:%s/dashboard\n' "$Waha_Port"
     printf '  Usuario: admin   Clave: %s\n' "$Waha_Pass"
 fi

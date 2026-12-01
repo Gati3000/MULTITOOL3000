@@ -73,7 +73,7 @@ Install_Tunnel() {
             sudo tailscale up --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
         fi
     fi
-    sudo tailscale funnel --bg "$Webhook_Port" >/dev/null 2>&1 || { printf '  Tailscale Funnel failed. Enable Funnel for this device in the Tailscale admin panel.\n' >&2; return 1; }
+    sudo timeout 300 tailscale funnel --bg "$Webhook_Port" || { printf '  Tailscale Funnel failed. Enable Funnel for this device in the Tailscale admin panel.\n' >&2; return 1; }
     Webhook_Host="$(sudo tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
 }
 
@@ -99,7 +99,7 @@ Final_Report() {
     printf '  Gere Lab: http://localhost:%s\n' "$Gere_Lab_Port"
     printf '  Ajustes > WhatsApp: introduce tus datos de Meta (Business).\n'
     if [[ $Bridge -eq 1 ]]; then
-        printf '\n  WhatsApp normal: abre http://localhost:%s/dashboard\n' "$Waha_Port"
+        printf '\n  WhatsApp normal: Ajustes > Bridge > Mostrar codigo QR. Panel WAHA: http://localhost:%s/dashboard\n' "$Waha_Port"
         printf '  Usuario: admin   Clave: %s\n' "$Waha_Pass"
         printf '  Pulsa Start en la sesion default y escanea el QR con el movil.\n'
     fi

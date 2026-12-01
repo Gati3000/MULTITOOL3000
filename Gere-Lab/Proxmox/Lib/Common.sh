@@ -241,7 +241,7 @@ Finish() {
     Msg "Container ID: $Ctid"
     [[ $Generated -eq 1 ]] && Msg "Root password: $Password"
     if [[ $Waha -eq 1 ]]; then
-        Msg "WhatsApp normal: http://$Address:$Waha_Port/dashboard"
+        Msg "WhatsApp normal: Ajustes > Bridge > Mostrar codigo QR. Panel WAHA: http://$Address:$Waha_Port/dashboard"
         Msg "Usuario: admin   Clave: $Waha_Pass"
     fi
     Ok "Dziękuję za skorzystanie z Multitoola"
