@@ -8,6 +8,7 @@ Load() {
 }
 
 Die() { printf '  %s\n' "$*" >&2; exit 1; }
+Sudo() { if [[ $EUID -eq 0 ]]; then "$@"; else sudo "$@"; fi; }
 
 Load Manifest.sh
 
@@ -27,9 +28,9 @@ Need_Systemd() {
     [[ -d /run/systemd/system ]] && return 0
     printf '  Enabling systemd for WSL\n'
     if grep -qs '^\[boot\]' /etc/wsl.conf; then
-        sudo sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf
+        Sudo sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf
     else
-        printf '[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
+        printf '[boot]\nsystemd=true\n' | Sudo tee -a /etc/wsl.conf >/dev/null
     fi
     printf '\n  Cierra esta ventana. Abre PowerShell y escribe:  wsl --shutdown\n'
     printf '  Despues abre Ubuntu otra vez y pega el mismo comando.\n'
@@ -39,8 +40,8 @@ Need_Systemd() {
 Install_Docker() {
     command -v docker >/dev/null 2>&1 && return 0
     printf '  Installing Docker\n'
-    sudo apt-get install -y -qq docker.io || Die "Docker install failed."
-    sudo systemctl enable --now docker >/dev/null 2>&1 || Die "Docker did not start."
+    Sudo apt-get install -y -qq docker.io || Die "Docker install failed."
+    Sudo systemctl enable --now docker >/dev/null 2>&1 || Die "Docker did not start."
 }
 
 Config_Bridge() {
@@ -53,9 +54,9 @@ Config_Bridge() {
 Start_Waha() {
     Waha_Env "http://host.docker.internal:$Bridge_Port/waha"
     mkdir -p "$HOME/Waha/Sessions"
-    sudo docker rm -f waha >/dev/null 2>&1
+    Sudo docker rm -f waha >/dev/null 2>&1
     printf '  Starting WAHA\n'
-    sudo docker run -d --name waha --restart always \
+    Sudo docker run -d --name waha --restart always \
         -p "127.0.0.1:$Waha_Port:3000" \
         --add-host=host.docker.internal:host-gateway \
         -v "$HOME/Waha/Sessions:/app/.sessions" \
@@ -65,16 +66,16 @@ Start_Waha() {
 
 Install_Tunnel() {
     command -v tailscale >/dev/null 2>&1 || { printf '  Installing Tailscale\n'; curl -fsSL "$Tailscale_Url" | sh >/dev/null 2>&1 || { printf '  Tailscale install failed.\n' >&2; return 1; }; }
-    if ! sudo tailscale status >/dev/null 2>&1; then
+    if ! Sudo tailscale status >/dev/null 2>&1; then
         if [[ -n ${Tailscale_Key:-} ]]; then
-            sudo tailscale up --authkey "$Tailscale_Key" --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
+            Sudo tailscale up --authkey "$Tailscale_Key" --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
         else
             printf '  Log in to Tailscale with the link below\n'
-            sudo tailscale up --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
+            Sudo tailscale up --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
         fi
     fi
-    sudo timeout 300 tailscale funnel --bg "$Webhook_Port" || { printf '  Tailscale Funnel failed. Enable Funnel for this device in the Tailscale admin panel.\n' >&2; return 1; }
-    Webhook_Host="$(sudo tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+    Sudo timeout 300 tailscale funnel --bg "$Webhook_Port" || { printf '  Tailscale Funnel failed. Enable Funnel for this device in the Tailscale admin panel.\n' >&2; return 1; }
+    Webhook_Host="$(Sudo tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
 }
 
 Webhook_Path_Now() {
@@ -109,16 +110,15 @@ Final_Report() {
     fi
     printf '\n  El ordenador debe estar encendido en horas de trabajo.\n'
     printf '  ----------------------------------------\n'
-    command -v explorer.exe >/dev/null 2>&1 && explorer.exe "http://localhost:$Gere_Lab_Port" >/dev/null 2>&1
+    command -v explorer.exe >/dev/null 2>&1 && explorer.exe "http://localhost:$Gere_Lab_Port" >/dev/null 2>&1 || true
 }
 
 grep -qi microsoft /proc/version 2>/dev/null || Die "This is not WSL."
-[[ $EUID -ne 0 ]] || Die "Run this as a normal user, not root."
-command -v sudo >/dev/null 2>&1 || Die "Missing tool: sudo"
+[[ $EUID -eq 0 ]] || command -v sudo >/dev/null 2>&1 || Die "Missing tool: sudo"
 [[ $Bridge -eq 1 || $Tunnel -eq 1 ]] && Need_Systemd
 
 printf '  Installing git and Python\n'
-sudo apt-get update -qq && sudo apt-get install -y -qq $Gere_Lab_Wsl_Packages || Die "Package install failed."
+Sudo apt-get update -qq && Sudo apt-get install -y -qq $Gere_Lab_Wsl_Packages || Die "Package install failed."
 
 if [[ -d $Home_Dir/.git ]]; then
     printf '  Updating Gere-Lab\n'
