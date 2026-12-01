@@ -104,6 +104,7 @@ Manual_Setup() {
     Ask_Input "DNS server (empty = host default)" "$Dns"; Dns=$Answer
     Ask_Flag "Unprivileged container?" "$Unprivileged"; Unprivileged=$Answer
     Ask_Flag "Install Tailscale?" "$Tailscale"; Tailscale=$Answer
+    Ask_Flag "Install WhatsApp bridge (WAHA in Docker)?" "$Waha"; Waha=$Answer
     Ask_Flag "Start on boot?" "$Autostart"; Autostart=$Answer
 }
 
@@ -128,7 +129,7 @@ Validate() {
 
 Show_Summary() {
     local Text
-    Text="ID $Ctid, hostname $Name\nDebian $Debian, Gere-Lab branch $Branch\n$Cores cores, $Ram MB RAM, $Swap MB swap, $Disk GB disk\nStorage $Storage, templates $Template_Storage\nBridge $Bridge, IP $Ip\nTailscale $Tailscale, unprivileged $Unprivileged, start on boot $Autostart\n\nCreate the container?"
+    Text="ID $Ctid, hostname $Name\nDebian $Debian, Gere-Lab branch $Branch\n$Cores cores, $Ram MB RAM, $Swap MB swap, $Disk GB disk\nStorage $Storage, templates $Template_Storage\nBridge $Bridge, IP $Ip\nTailscale $Tailscale, WAHA $Waha, unprivileged $Unprivileged, start on boot $Autostart\n\nCreate the container?"
     whiptail --title "Gere Lab" --yesno "$Text" 16 64 || Cancel
 }
 
@@ -166,6 +167,7 @@ Create_Container() {
         --ostype debian
     )
     [[ -z $Dns ]] || Args+=(--nameserver "$Dns")
+    [[ $Waha -eq 0 ]] || Args+=(--features nesting=1,keyctl=1)
     Msg "Creating container $Ctid"
     pct create "${Args[@]}" >/dev/null || Die "Container creation failed."
 }
@@ -207,6 +209,30 @@ Run_Launcher() {
     pct exec "$Ctid" -- /usr/local/bin/Lab start || Die "Lab start failed. Run: pct enter $Ctid and then: Lab start"
 }
 
+Install_Waha() {
+    local Keys
+    Waha_Text=$(curl -fsSL "$Gere_Lab_Raw/$Branch/App/WhatsApp/Waha.sh") || Die "Cannot download Waha.sh."
+    eval "$Waha_Text"
+    Msg "Installing Docker"
+    pct exec "$Ctid" -- bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -qq docker.io" >/dev/null 2>&1 || Die "Docker install failed."
+    pct exec "$Ctid" -- systemctl enable --now docker >/dev/null 2>&1 || Die "Docker did not start."
+    Waha_Py > /tmp/Waha.py
+    pct push "$Ctid" /tmp/Waha.py /tmp/Waha.py || Die "Cannot copy the WAHA config script."
+    rm -f /tmp/Waha.py
+    Keys="$(pct exec "$Ctid" -- env Config_File="$Gere_Lab_Home/User/Web-Config.yml" Waha_Url="http://localhost:$Waha_Port" Bridge_Port="$Bridge_Port" python3 /tmp/Waha.py)" || Die "Writing Web-Config.yml failed."
+    Waha_Keys "$Keys"
+    Waha_Env "http://host.docker.internal:$Bridge_Port/waha"
+    Msg "Starting WAHA"
+    pct exec "$Ctid" -- mkdir -p /root/Waha/Sessions
+    pct exec "$Ctid" -- docker run -d --name waha --restart always \
+        -p "$Waha_Port:3000" \
+        --add-host=host.docker.internal:host-gateway \
+        -v /root/Waha/Sessions:/app/.sessions \
+        "${Waha_Args[@]}" \
+        "$Waha_Image" >/dev/null || Die "WAHA did not start. Run: pct enter $Ctid and then: docker logs waha"
+    pct exec "$Ctid" -- /usr/local/bin/Lab restart || Die "Lab restart failed. Run: pct enter $Ctid and then: Lab restart"
+}
+
 Finish() {
     local Address
     Address=$(pct exec "$Ctid" -- hostname -I | awk '{print $1}')
@@ -214,5 +240,9 @@ Finish() {
     Ok "Gere Lab: http://$Address:$Gere_Lab_Port"
     Msg "Container ID: $Ctid"
     [[ $Generated -eq 1 ]] && Msg "Root password: $Password"
+    if [[ $Waha -eq 1 ]]; then
+        Msg "WhatsApp normal: http://$Address:$Waha_Port/dashboard"
+        Msg "Usuario: admin   Clave: $Waha_Pass"
+    fi
     Ok "Dziękuję za skorzystanie z Multitoola"
 }

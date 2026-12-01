@@ -12,11 +12,13 @@ Die() { printf '  %s\n' "$*" >&2; exit 1; }
 Load Manifest.sh
 
 Branch="${Gere_Lab_Branch:-Main}"
+Waha_Text=$(curl -fsSL "$Gere_Lab_Raw/$Branch/App/WhatsApp/Waha.sh") || Die "Cannot download Waha.sh."
+eval "$Waha_Text"
 Home_Dir="$HOME/Gere-Lab"
 Lab_Cmd="$Home_Dir/App/Maintenance/Lab"
 Config_File="$Home_Dir/User/Web-Config.yml"
-Bridge="${Gere_Lab_Bridge:-0}"
-Tunnel="${Gere_Lab_Tunnel:-0}"
+Bridge="${Gere_Lab_Bridge:-1}"
+Tunnel="${Gere_Lab_Tunnel:-1}"
 Autostart="${Gere_Lab_Autostart:-1}"
 Waha_Pass=""
 Webhook_Host=""
@@ -44,40 +46,12 @@ Install_Docker() {
 Config_Bridge() {
     local Keys
     mkdir -p "$Home_Dir/User"
-    Keys="$(Config_File="$Config_File" Waha_Port="$Waha_Port" Bridge_Port="$Bridge_Port" python3 - <<'PY'
-import os
-import secrets
-import yaml
-
-path = os.environ["Config_File"]
-cfg = {}
-if os.path.exists(path):
-    with open(path, encoding="utf-8") as f:
-        cfg = yaml.safe_load(f) or {}
-whatsapp = cfg.get("whatsapp") if isinstance(cfg.get("whatsapp"), dict) else {}
-bridge = whatsapp.get("bridge") if isinstance(whatsapp.get("bridge"), dict) else {}
-bridge.setdefault("hmac_key", secrets.token_hex(24))
-bridge.setdefault("api_key", secrets.token_hex(16))
-bridge["enabled"] = True
-bridge["url"] = "http://localhost:" + os.environ["Waha_Port"]
-bridge["session"] = "default"
-bridge["port"] = int(os.environ["Bridge_Port"])
-whatsapp["bridge"] = bridge
-cfg["whatsapp"] = whatsapp
-part = path + ".part"
-fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w", encoding="utf-8") as f:
-    yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
-os.replace(part, path)
-print(bridge["hmac_key"], bridge["api_key"])
-PY
-)" || Die "Writing Web-Config.yml failed."
-    Hmac_Key="${Keys%% *}"
-    Api_Key="${Keys##* }"
+    Keys="$(Waha_Py | Config_File="$Config_File" Waha_Url="http://localhost:$Waha_Port" Bridge_Port="$Bridge_Port" python3 -)" || Die "Writing Web-Config.yml failed."
+    Waha_Keys "$Keys"
 }
 
 Start_Waha() {
-    Waha_Pass="$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
+    Waha_Env "http://host.docker.internal:$Bridge_Port/waha"
     mkdir -p "$HOME/Waha/Sessions"
     sudo docker rm -f waha >/dev/null 2>&1
     printf '  Starting WAHA\n'
@@ -85,27 +59,21 @@ Start_Waha() {
         -p "127.0.0.1:$Waha_Port:3000" \
         --add-host=host.docker.internal:host-gateway \
         -v "$HOME/Waha/Sessions:/app/.sessions" \
-        -e WAHA_API_KEY="$Api_Key" \
-        -e WAHA_DASHBOARD_USERNAME=admin \
-        -e WAHA_DASHBOARD_PASSWORD="$Waha_Pass" \
-        -e WHATSAPP_START_SESSION=default \
-        -e WHATSAPP_HOOK_URL="http://host.docker.internal:$Bridge_Port/waha" \
-        -e WHATSAPP_HOOK_EVENTS=message \
-        -e WHATSAPP_HOOK_HMAC_KEY="$Hmac_Key" \
+        "${Waha_Args[@]}" \
         "$Waha_Image" >/dev/null || Die "WAHA did not start."
 }
 
 Install_Tunnel() {
-    command -v tailscale >/dev/null 2>&1 || { printf '  Installing Tailscale\n'; curl -fsSL "$Tailscale_Url" | sh >/dev/null 2>&1 || Die "Tailscale install failed."; }
+    command -v tailscale >/dev/null 2>&1 || { printf '  Installing Tailscale\n'; curl -fsSL "$Tailscale_Url" | sh >/dev/null 2>&1 || { printf '  Tailscale install failed.\n' >&2; return 1; }; }
     if ! sudo tailscale status >/dev/null 2>&1; then
         if [[ -n ${Tailscale_Key:-} ]]; then
-            sudo tailscale up --authkey "$Tailscale_Key" --hostname gere-lab || Die "Tailscale login failed."
+            sudo tailscale up --authkey "$Tailscale_Key" --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
         else
             printf '  Log in to Tailscale with the link below\n'
-            sudo tailscale up --hostname gere-lab || Die "Tailscale login failed."
+            sudo tailscale up --hostname gere-lab || { printf '  Tailscale login failed.\n' >&2; return 1; }
         fi
     fi
-    sudo tailscale funnel --bg "$Webhook_Port" >/dev/null 2>&1 || Die "Tailscale Funnel failed. Enable Funnel for this device in the Tailscale admin panel."
+    sudo tailscale funnel --bg "$Webhook_Port" >/dev/null 2>&1 || { printf '  Tailscale Funnel failed. Enable Funnel for this device in the Tailscale admin panel.\n' >&2; return 1; }
     Webhook_Host="$(sudo tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
 }
 
@@ -131,7 +99,7 @@ Final_Report() {
     printf '  Gere Lab: http://localhost:%s\n' "$Gere_Lab_Port"
     printf '  Ajustes > WhatsApp: introduce tus datos de Meta (Business).\n'
     if [[ $Bridge -eq 1 ]]; then
-        printf '\n  WhatsApp normal: abre http://localhost:%s\n' "$Waha_Port"
+        printf '\n  WhatsApp normal: abre http://localhost:%s/dashboard\n' "$Waha_Port"
         printf '  Usuario: admin   Clave: %s\n' "$Waha_Pass"
         printf '  Pulsa Start en la sesion default y escanea el QR con el movil.\n'
     fi
@@ -141,6 +109,7 @@ Final_Report() {
     fi
     printf '\n  El ordenador debe estar encendido en horas de trabajo.\n'
     printf '  ----------------------------------------\n'
+    command -v explorer.exe >/dev/null 2>&1 && explorer.exe "http://localhost:$Gere_Lab_Port" >/dev/null 2>&1
 }
 
 grep -qi microsoft /proc/version 2>/dev/null || Die "This is not WSL."
@@ -164,11 +133,8 @@ python3 "$Home_Dir/App/Launcher/Launcher.py" || Die "Launcher did not finish. Ru
 
 "$Lab_Cmd" restart || Die "Lab start failed. Run: $Lab_Cmd start"
 
-[[ $Tunnel -eq 1 ]] && Install_Tunnel
+[[ $Tunnel -eq 1 ]] && { Install_Tunnel || printf '  Tunnel skipped. Cloud API will not receive messages until it works.\n' >&2; }
 [[ $Autostart -eq 1 ]] && { "$Lab_Cmd" autostart on || printf '  Autostart failed. Run: Lab autostart on\n'; }
-
-printf '\n'
-"$Lab_Cmd" verify || true
 
 sleep 3
 "$Home_Dir/App/Maintenance/Lab" verify || printf '  Verify reported problems, see above.\n' >&2

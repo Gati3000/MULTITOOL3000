@@ -40,4 +40,5 @@ Install_Base
 [[ $Tailscale -eq 1 ]] && Install_Tailscale
 Install_Lab
 Run_Launcher
+[[ $Waha -eq 1 ]] && Install_Waha
 Finish
