@@ -1,6 +1,7 @@
 Red=$'\033[31m'
 Green=$'\033[32m'
 Blue=$'\033[34m'
+Cyan=$'\033[96m'
 Reset=$'\033[0m'
 
 Banner() {
@@ -13,7 +14,7 @@ Banner() {
 / /_/ / /___/ _, _/ /___   / /___/ ___ |/ /_/ / 
 \____/_____/_/ |_/_____/  /_____/_/  |_/_____/  
 LOGO
-    printf '%s\n  Multitool3000: Gere Lab installer\n\n' "$Reset"
+    printf '%s\n%s  Welcome to Gere Lab%s\n\n' "$Reset" "$Cyan" "$Reset"
 }
 
 Msg() { printf '  %s\n' "$*"; }

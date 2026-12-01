@@ -32,7 +32,7 @@ if [[ $Bridge -eq 1 ]]; then
     Net=(--network gere-net)
     docker network inspect gere-net >/dev/null 2>&1 || docker network create gere-net >/dev/null || Die "Cannot create Docker network."
     docker volume create "$Name-user" >/dev/null
-    Keys="$(Waha_Py | docker run --rm -i -v "$Name-user:/opt/Gere-Lab/User" -e Config_File=/opt/Gere-Lab/User/Web-Config.yml -e Waha_Url="http://waha:$Waha_Port" -e Bridge_Port="$Bridge_Port" --entrypoint python3 "$Name" -)" || Die "Writing Web-Config.yml failed."
+    Keys="$(Waha_Py | docker run --rm -i -v "$Name-user:/opt/Gere-Lab/User" -e Config_File=/opt/Gere-Lab/User/Web-Config.yml -e Waha_Url="http://waha:$Waha_Port" -e Bridge_Port="$Bridge_Port" --entrypoint /opt/Gere-Lab/.venv/bin/python "$Name" -)" || Die "Writing Web-Config.yml failed."
     Waha_Keys "$Keys"
     Waha_Env "http://$Name:$Bridge_Port/waha"
     printf '  Starting WAHA\n'
