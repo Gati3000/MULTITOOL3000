@@ -43,8 +43,20 @@ if errorlevel 1 (
   )
 )
 
+wsl.exe -d %Distro% -u root -e bash -c "passwd -S root | grep -q ' P '"
+if errorlevel 1 (
+  echo.
+  echo Elige una contrasena para root. Es la que usaras para entrar al panel.
+  wsl.exe -d %Distro% -u root -e passwd
+  wsl.exe -d %Distro% -u root -e bash -c "passwd -S root | grep -q ' P '"
+  if errorlevel 1 (
+    echo Error: no se establecio la contrasena.
+    pause
+    exit /b 1
+  )
+)
 echo.
-echo Usuario: root, sin contrasena.
+echo Usuario: root.
 echo Para cambiar la contrasena o crear un usuario pulsa T y escribe:
 echo   passwd           ^(contrasena de root^)
 echo   adduser NOMBRE   ^(nuevo usuario^)
@@ -68,4 +80,7 @@ if errorlevel 1 (
 )
 
 wsl.exe -d %Distro% -u root -e python3 %Gere_Lab_Home%/App/Launcher/Launcher.py
-pause
+echo.
+echo Abre en el navegador: http://localhost:%Gere_Lab_Port%
+echo NO cierres esta ventana mientras pruebas.
+wsl.exe -d %Distro% -u root -e bash -lc "Lab start && sleep infinity"
