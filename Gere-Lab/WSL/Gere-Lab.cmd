@@ -44,20 +44,8 @@ if errorlevel 1 (
   )
 )
 
-wsl.exe -d %Distro% -u root -e bash -c "passwd -S root | grep -q ' P '"
-if errorlevel 1 (
-  echo.
-  echo Elige una contrasena para root. Es la que usaras para entrar al panel.
-  wsl.exe -d %Distro% -u root -e passwd
-  wsl.exe -d %Distro% -u root -e bash -c "passwd -S root | grep -q ' P '"
-  if errorlevel 1 (
-    echo Error: no se establecio la contrasena.
-    pause
-    exit /b 1
-  )
-)
 echo.
-echo Usuario: root.
+echo Usuario: root, sin contrasena.
 echo Para cambiar la contrasena o crear un usuario pulsa T y escribe:
 echo   passwd           ^(contrasena de root^)
 echo   adduser NOMBRE   ^(nuevo usuario^)
@@ -81,6 +69,13 @@ if errorlevel 1 (
 )
 
 wsl.exe -d %Distro% -u root -e bash -c "curl -fsSL %Raw%/Gere-Lab/WSL/Gere-Lab.sh -o /tmp/Gere-Lab.sh && Gere_Lab_Branch=%Gere_Lab_Branch% Gere_Lab_Bridge=1 Gere_Lab_Tunnel=%Gere_Lab_Tunnel% bash /tmp/Gere-Lab.sh"
+if errorlevel 2 (
+  echo.
+  echo Cierra esta ventana. Abre PowerShell y escribe: wsl --shutdown
+  echo Despues abre Gere Lab otra vez con el mismo comando.
+  pause
+  exit /b 1
+)
 if errorlevel 1 (
   echo Error: la instalacion no termino. Haz una captura de esta ventana.
   pause
