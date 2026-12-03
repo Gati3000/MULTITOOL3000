@@ -106,6 +106,7 @@ Manual_Setup() {
     Ask_Flag "Unprivileged container?" "$Unprivileged"; Unprivileged=$Answer
     Ask_Flag "Install Tailscale?" "$Tailscale"; Tailscale=$Answer
     Ask_Flag "Install WhatsApp bridge (WAHA in Docker)?" "$Waha"; Waha=$Answer
+    Ask_Flag "Set up FlareSolverr (use an existing one or create a container)?" "$Flaresolverr"; Flaresolverr=$Answer
     Ask_Flag "Start on boot?" "$Autostart"; Autostart=$Answer
 }
 
@@ -130,7 +131,7 @@ Validate() {
 
 Show_Summary() {
     local Text
-    Text="ID $Ctid, hostname $Name\nDebian $Debian, Gere-Lab branch $Branch\n$Cores cores, $Ram MB RAM, $Swap MB swap, $Disk GB disk\nStorage $Storage, templates $Template_Storage\nBridge $Bridge, IP $Ip\nTailscale $Tailscale, WAHA $Waha, unprivileged $Unprivileged, start on boot $Autostart\n\nCreate the container?"
+    Text="ID $Ctid, hostname $Name\nDebian $Debian, Gere-Lab branch $Branch\n$Cores cores, $Ram MB RAM, $Swap MB swap, $Disk GB disk\nStorage $Storage, templates $Template_Storage\nBridge $Bridge, IP $Ip\nTailscale $Tailscale, WAHA $Waha, FlareSolverr $Flaresolverr, unprivileged $Unprivileged, start on boot $Autostart\n\nCreate the container?"
     whiptail --title "Gere Lab" --yesno "$Text" 16 64 || Cancel
 }
 
@@ -168,7 +169,7 @@ Create_Container() {
         --ostype debian
     )
     [[ -z $Dns ]] || Args+=(--nameserver "$Dns")
-    [[ $Waha -eq 0 ]] || Args+=(--features nesting=1,keyctl=1)
+    [[ $Waha -eq 0 && ${Docker:-0} -eq 0 ]] || Args+=(--features nesting=1,keyctl=1)
     Msg "Creating container $Ctid"
     pct create "${Args[@]}" >/dev/null || Die "Container creation failed."
 }
@@ -210,13 +211,17 @@ Run_Launcher() {
     pct exec "$Ctid" -- /usr/local/bin/Lab start || Die "Lab start failed. Run: pct enter $Ctid and then: Lab start"
 }
 
+Install_Docker() {
+    Msg "Installing Docker"
+    pct exec "$Ctid" -- bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -qq docker.io" >/dev/null 2>&1 || Die "Docker install failed."
+    pct exec "$Ctid" -- systemctl enable --now docker >/dev/null 2>&1 || Die "Docker did not start."
+}
+
 Install_Waha() {
     local Keys
     Waha_Text=$(curl -fsSL "$Gere_Lab_Raw/$Branch/App/WhatsApp/Waha.sh") || Die "Cannot download Waha.sh."
     eval "$Waha_Text"
-    Msg "Installing Docker"
-    pct exec "$Ctid" -- bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -qq docker.io" >/dev/null 2>&1 || Die "Docker install failed."
-    pct exec "$Ctid" -- systemctl enable --now docker >/dev/null 2>&1 || Die "Docker did not start."
+    Install_Docker
     Waha_Py > /tmp/Waha.py
     pct push "$Ctid" /tmp/Waha.py /tmp/Waha.py || Die "Cannot copy the WAHA config script."
     rm -f /tmp/Waha.py
@@ -234,6 +239,61 @@ Install_Waha() {
     pct exec "$Ctid" -- /usr/local/bin/Lab restart || Die "Lab restart failed. Run: pct enter $Ctid and then: Lab restart"
 }
 
+Find_Flaresolverr() {
+    local Id Address
+    for Address in $( { hostname -I; for Id in $(pct list | awk 'NR>1 && $2=="running" {print $1}'); do pct exec "$Id" -- hostname -I 2>/dev/null; done; } | tr ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+){3}$' | sort -u ); do
+        if pct exec "$Ctid" -- curl -fsS --max-time 3 "http://$Address:$Flaresolverr_Port/" 2>/dev/null | grep -q "FlareSolverr is ready"; then
+            echo "$Address"
+            return 0
+        fi
+    done
+    return 1
+}
+
+Create_Flaresolverr() {
+    local Address
+    Flaresolverr_Ctid=$(pvesh get /cluster/nextid)
+    Flaresolverr_Password=$(Random_Password)
+    (
+        Ctid=$Flaresolverr_Ctid
+        Name="flaresolverr"
+        Password=$Flaresolverr_Password
+        Cores=1; Ram=1536; Swap=512; Disk=4
+        Ip=dhcp; Gateway=""
+        Docker=1
+        Create_Container
+        Start_Container
+        Install_Base
+        Install_Docker
+        Msg "Starting FlareSolverr"
+        pct exec "$Ctid" -- docker run -d --name flaresolverr --restart always -p "$Flaresolverr_Port:8191" -e LOG_LEVEL=info "$Flaresolverr_Image" >/dev/null || Die "FlareSolverr did not start. Run: pct enter $Ctid and then: docker logs flaresolverr"
+    ) || exit 1
+    Address=$(pct exec "$Flaresolverr_Ctid" -- hostname -I | awk '{print $1}')
+    Flaresolverr_Url="http://$Address:$Flaresolverr_Port"
+    Flaresolverr_Ready "$Flaresolverr_Url" || Die "FlareSolverr does not answer. Run: pct enter $Flaresolverr_Ctid and then: docker logs flaresolverr"
+}
+
+Write_Flaresolverr() {
+    Flaresolverr_Py > /tmp/Flaresolverr.py
+    pct push "$Ctid" /tmp/Flaresolverr.py /tmp/Flaresolverr.py || Die "Cannot copy the FlareSolverr config script."
+    rm -f /tmp/Flaresolverr.py
+    pct exec "$Ctid" -- env Config_File="$Gere_Lab_Home/User/Web-Config.yml" Flaresolverr_Url="$Flaresolverr_Url" python3 /tmp/Flaresolverr.py || Die "Writing Web-Config.yml failed."
+}
+
+Setup_Flaresolverr() {
+    local Found
+    Msg "Looking for FlareSolverr"
+    Found=$(Find_Flaresolverr)
+    if [[ -n $Found ]]; then
+        Msg "Found FlareSolverr at $Found"
+        Flaresolverr_Url="http://$Found:$Flaresolverr_Port"
+    else
+        Msg "No FlareSolverr found, creating a container"
+        Create_Flaresolverr
+    fi
+    Write_Flaresolverr
+}
+
 Finish() {
     local Address
     Address=$(pct exec "$Ctid" -- hostname -I | awk '{print $1}')
@@ -244,6 +304,10 @@ Finish() {
     if [[ $Waha -eq 1 ]]; then
         Msg "WhatsApp normal: Ajustes > Bridge > Mostrar codigo QR. Panel WAHA: http://$Address:$Waha_Port/dashboard"
         Msg "Usuario: admin   Clave: $Waha_Pass"
+    fi
+    if [[ $Flaresolverr -eq 1 ]]; then
+        Msg "FlareSolverr: $Flaresolverr_Url"
+        [[ -z $Flaresolverr_Ctid ]] || Msg "FlareSolverr container ID: $Flaresolverr_Ctid   Root password: $Flaresolverr_Password"
     fi
     Ok "Dziękuję za skorzystanie z Multitoola"
 }

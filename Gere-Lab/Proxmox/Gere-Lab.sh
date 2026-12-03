@@ -8,6 +8,7 @@ Load() {
 }
 
 Load Manifest.sh
+Load Gere-Lab/Lib/Flaresolverr.sh
 Load Gere-Lab/Proxmox/Lib/Common.sh
 Load Gere-Lab/Proxmox/Easy.conf
 
@@ -41,4 +42,5 @@ Install_Base
 Install_Lab
 Run_Launcher
 [[ $Waha -eq 1 ]] && Install_Waha
+[[ $Flaresolverr -eq 1 ]] && Setup_Flaresolverr
 Finish

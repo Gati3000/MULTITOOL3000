@@ -45,14 +45,6 @@ if errorlevel 1 (
 )
 
 echo.
-echo Usuario: root, sin contrasena.
-echo Para cambiar la contrasena o crear un usuario pulsa T y escribe:
-echo   passwd           ^(contrasena de root^)
-echo   adduser NOMBRE   ^(nuevo usuario^)
-echo   exit             ^(volver^)
-echo Si no pulsas nada, en 30 segundos sigue solo ^(N^).
-choice /c NT /t 30 /d N /m "Cambiar contrasena o usuario"
-if errorlevel 2 wsl.exe -d %Distro% -u root
 
 wsl.exe -d %Distro% -u root -e test -d /run/systemd/system
 if errorlevel 1 (

@@ -6,6 +6,6 @@ RUN apt-get update -qq && apt-get install -y -qq git python3 ca-certificates && 
 RUN echo "$Stamp" >/dev/null && git clone --quiet --branch "$Branch" "$Url" /opt/Gere-Lab
 WORKDIR /opt/Gere-Lab
 RUN python3 App/Maintenance/Update.py && rm -rf /var/lib/apt/lists/*
-RUN mkdir -p Database/Messeges Database/Parts
+RUN mkdir -p Database/Messages Database/Parts
 EXPOSE 8080 8081
 CMD [".venv/bin/python", "Main.py"]
